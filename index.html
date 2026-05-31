@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Sudoku Zen — juega online</title>
+  <style>
+    :root {
+      --bg: #0b1020;
+      --panel: rgba(255,255,255,.08);
+      --panel-2: rgba(255,255,255,.12);
+      --ink: #f8fafc;
+      --muted: #a8b3c7;
+      --line: rgba(255,255,255,.17);
+      --line-strong: rgba(255,255,255,.58);
+      --accent: #38bdf8;
+      --accent-2: #a78bfa;
+      --good: #34d399;
+      --bad: #fb7185;
+      --warn: #fbbf24;
+      --cell: rgba(15,23,42,.72);
+      --cell-fixed: rgba(56,189,248,.16);
+      --cell-selected: rgba(56,189,248,.36);
+      --cell-peer: rgba(148,163,184,.13);
+      --shadow: 0 24px 70px rgba(0,0,0,.35);
+      --radius: 24px;
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; color: var(--ink); background: var(--bg); }
+    body {
+      min-height: 100svh;
+      display: grid;
+      place-items: center;
+      padding: clamp(14px, 2vw, 30px);
+      overflow-x: hidden;
+    }
+    body::before {
+      content: "";
+      position: fixed; inset: 0; z-index: -2;
+      background:
+        radial-gradient(circle at 16% 12%, rgba(56,189,248,.30), transparent 34%),
+        radial-gradient(circle at 84% 18%, rgba(167,139,250,.24), transparent 35%),
+        radial-gradient(circle at 50% 105%, rgba(52,211,153,.15), transparent 45%),
+        linear-gradient(135deg, #080c18 0%, #111827 52%, #020617 100%);
+    }
+    body::after {
+      content: "";
+      position: fixed; inset: 0; z-index: -1; opacity: .28;
+      background-image: linear-gradient(rgba(255,255,255,.07) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.07) 1px, transparent 1px);
+      background-size: 46px 46px;
+      mask-image: radial-gradient(circle at center, black, transparent 78%);
+    }
+    .app { width: min(1180px, 100%); display: grid; gap: 18px; }
+    header {
+      display: flex; align-items: end; justify-content: space-between; gap: 16px;
+      padding: 8px 4px 0;
+    }
+    .kicker { color: var(--accent); font-weight: 800; letter-spacing: .14em; font-size: .76rem; text-transform: uppercase; }
+    h1 { margin: 6px 0 0; font-size: clamp(2rem, 6vw, 4.7rem); line-height: .92; letter-spacing: -.07em; }
+    .subtitle { color: var(--muted); margin: 12px 0 0; max-width: 61ch; line-height: 1.55; font-size: clamp(.98rem, 1.2vw, 1.08rem); }
+    .status-card {
+      min-width: 220px; background: var(--panel); border: 1px solid var(--line); border-radius: 22px;
+      padding: 14px 16px; box-shadow: var(--shadow); backdrop-filter: blur(18px);
+    }
+    .timer { font-variant-numeric: tabular-nums; font-size: 2rem; font-weight: 850; letter-spacing: -.04em; }
+    .status-card small { color: var(--muted); display: block; margin-top: 2px; }
+    main { display: grid; grid-template-columns: minmax(320px, 1fr) 360px; gap: clamp(14px, 2.6vw, 28px); align-items: start; }
+    .board-wrap, .side {
+      background: linear-gradient(180deg, rgba(255,255,255,.11), rgba(255,255,255,.06));
+      border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); backdrop-filter: blur(18px);
+    }
+    .board-wrap { padding: clamp(12px, 2vw, 20px); }
+    .board {
+      width: min(100%, 680px); aspect-ratio: 1; margin: 0 auto;
+      display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(9, 1fr);
+      border: 3px solid var(--line-strong); border-radius: 18px; overflow: hidden; background: var(--line-strong);
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.07);
+      touch-action: manipulation;
+    }
+    .cell {
+      position: relative; display: grid; place-items: center; appearance: none; border: 0;
+      background: var(--cell); color: var(--ink); font: 800 clamp(1.25rem, 5.8vw, 2.2rem)/1 Inter, system-ui, sans-serif;
+      cursor: pointer; border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); outline: none;
+      transition: background .15s ease, transform .08s ease, color .15s ease;
+    }
+    .cell:nth-child(3n) { border-right-color: var(--line-strong); border-right-width: 2px; }
+    .cell:nth-child(n+19):nth-child(-n+27), .cell:nth-child(n+46):nth-child(-n+54) { border-bottom-color: var(--line-strong); border-bottom-width: 2px; }
+    .cell:nth-child(9n) { border-right: 0; }
+    .cell:nth-child(n+73) { border-bottom: 0; }
+    .cell:focus-visible { box-shadow: inset 0 0 0 3px var(--accent); z-index: 2; }
+    .cell.fixed { background: var(--cell-fixed); color: #e0f2fe; cursor: default; }
+    .cell.peer { background: var(--cell-peer); }
+    .cell.same { color: #bae6fd; background: rgba(56,189,248,.20); }
+    .cell.selected { background: var(--cell-selected); color: #fff; transform: scale(.985); z-index: 3; }
+    .cell.error { color: #fecdd3; background: rgba(251,113,133,.20); }
+    .cell.hint { animation: pop .38s ease; color: #bbf7d0; background: rgba(52,211,153,.22); }
+    @keyframes pop { 0% { transform: scale(.92); } 70% { transform: scale(1.04); } 100% { transform: scale(1); } }
+    .side { padding: 18px; display: grid; gap: 16px; }
+    .panel { background: rgba(15,23,42,.50); border: 1px solid var(--line); border-radius: 20px; padding: 14px; }
+    .row { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    label, .label { color: var(--muted); font-size: .9rem; font-weight: 700; }
+    select, button {
+      font: 800 .96rem/1 Inter, system-ui, sans-serif; color: var(--ink); border: 1px solid var(--line);
+      border-radius: 14px; background: rgba(255,255,255,.10); min-height: 44px; padding: 0 14px;
+    }
+    select { color-scheme: dark; min-width: 150px; }
+    button { cursor: pointer; transition: transform .08s ease, background .15s ease, border-color .15s ease; }
+    button:hover { background: rgba(255,255,255,.16); border-color: rgba(255,255,255,.32); }
+    button:active { transform: translateY(1px) scale(.99); }
+    button.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); border: 0; color: #04111f; }
+    button.danger { color: #fecdd3; }
+    button:disabled { opacity: .45; cursor: not-allowed; }
+    .numbers { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+    .num { min-height: 52px; font-size: 1.18rem; }
+    .num.zero { grid-column: span 2; color: var(--muted); }
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; }
+    .stat { background: rgba(255,255,255,.07); border: 1px solid var(--line); border-radius: 16px; padding: 10px; }
+    .stat strong { display: block; font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+    .message { min-height: 46px; color: var(--muted); line-height: 1.35; }
+    .message.good { color: #bbf7d0; }
+    .message.bad { color: #fecdd3; }
+    .help { color: var(--muted); font-size: .9rem; line-height: 1.5; margin: 0; }
+    .win {
+      position: fixed; inset: 0; display: none; place-items: center; padding: 24px; z-index: 10;
+      background: rgba(2,6,23,.68); backdrop-filter: blur(10px);
+    }
+    .win.show { display: grid; }
+    .win-card { width: min(520px, 100%); background: #0f172a; border: 1px solid var(--line); border-radius: 28px; padding: 26px; box-shadow: var(--shadow); text-align: center; }
+    .win-card h2 { font-size: clamp(2rem, 8vw, 3.5rem); margin: 0 0 8px; letter-spacing: -.05em; }
+    .confetti { font-size: 2rem; letter-spacing: .18em; }
+    @media (max-width: 920px) {
+      body { place-items: start center; }
+      header { align-items: start; flex-direction: column; }
+      .status-card { width: 100%; display: flex; justify-content: space-between; align-items: center; }
+      main { grid-template-columns: 1fr; }
+      .side { grid-template-columns: 1fr 1fr; }
+      .numbers, .panel.wide, .message-panel { grid-column: 1 / -1; }
+    }
+    @media (max-width: 560px) {
+      body { padding: 10px; }
+      .app { gap: 12px; }
+      .subtitle { display: none; }
+      .board-wrap, .side { border-radius: 18px; }
+      .board { border-radius: 12px; border-width: 2px; }
+      .cell { font-size: clamp(1.1rem, 7vw, 1.75rem); }
+      .side { grid-template-columns: 1fr; padding: 12px; gap: 10px; }
+      .numbers { grid-template-columns: repeat(5, 1fr); gap: 7px; }
+      .num { min-height: 48px; padding: 0; }
+      .actions { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: 1fr 1fr; }
+      .panel { padding: 12px; }
+      h1 { font-size: 2.35rem; }
+    }
+    @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div>
+        <div class="kicker">Sudoku online</div>
+        <h1>Sudoku Zen</h1>
+        <p class="subtitle">Un sudoku limpio, rápido y adaptable a celular. Elige dificultad, juega con teclado o toques, usa pistas si te trabas y revisa tus errores.</p>
+      </div>
+      <div class="status-card" aria-live="polite">
+        <div>
+          <div class="timer" id="timer">00:00</div>
+          <small>Tiempo de partida</small>
+        </div>
+        <button id="pauseBtn" title="Pausar o continuar">Pausar</button>
+      </div>
+    </header>
+    <main>
+      <section class="board-wrap" aria-label="Tablero de sudoku">
+        <div class="board" id="board"></div>
+      </section>
+      <aside class="side">
+        <section class="panel wide">
+          <div class="row">
+            <div>
+              <div class="label">Nueva partida</div>
+              <small style="color:var(--muted)">Generada en tu navegador</small>
+            </div>
+            <select id="difficulty" aria-label="Dificultad">
+              <option value="easy">Fácil</option>
+              <option value="medium" selected>Media</option>
+              <option value="hard">Difícil</option>
+              <option value="expert">Experto</option>
+            </select>
+          </div>
+          <div class="actions" style="margin-top:12px">
+            <button class="primary" id="newBtn">Nuevo sudoku</button>
+            <button id="checkBtn">Revisar</button>
+          </div>
+        </section>
+        <section class="panel message-panel">
+          <div class="stats">
+            <div class="stat"><span class="label">Errores</span><strong id="mistakes">0</strong></div>
+            <div class="stat"><span class="label">Pistas</span><strong id="hints">3</strong></div>
+            <div class="stat"><span class="label">Vacías</span><strong id="emptyCount">0</strong></div>
+          </div>
+        </section>
+        <section class="panel message-panel">
+          <div class="message" id="message">Toca una casilla y luego un número. También puedes usar el teclado.</div>
+        </section>
+        <section class="numbers" aria-label="Números">
+          <button class="num" data-num="1">1</button><button class="num" data-num="2">2</button><button class="num" data-num="3">3</button><button class="num" data-num="4">4</button><button class="num" data-num="5">5</button>
+          <button class="num" data-num="6">6</button><button class="num" data-num="7">7</button><button class="num" data-num="8">8</button><button class="num" data-num="9">9</button><button class="num zero" data-num="0">Borrar</button>
+        </section>
+        <section class="panel wide">
+          <div class="actions">
+            <button id="hintBtn">Pista</button>
+            <button class="danger" id="clearBtn">Limpiar intento</button>
+          </div>
+          <p class="help">Atajos: números 1–9 para escribir, Backspace para borrar y flechas para moverte.</p>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <div class="win" id="win">
+    <div class="win-card">
+      <div class="confetti">✦ ✧ ✦</div>
+      <h2>¡Sudoku resuelto!</h2>
+      <p id="winText" style="color:var(--muted); line-height:1.5"></p>
+      <button class="primary" id="againBtn">Jugar otro</button>
+    </div>
+  </div>
+  <script>
+    const boardEl = document.getElementById('board');
+    const msg = document.getElementById('message');
+    const timerEl = document.getElementById('timer');
+    const mistakesEl = document.getElementById('mistakes');
+    const hintsEl = document.getElementById('hints');
+    const emptyEl = document.getElementById('emptyCount');
+    const winEl = document.getElementById('win');
+    const winText = document.getElementById('winText');
+    const diffEl = document.getElementById('difficulty');
+    const cells = [];
+    let puzzle = [], solution = [], current = [], fixed = [];
+    let selected = 0, mistakes = 0, hints = 3, seconds = 0, paused = false, solved = false, timer = null;
+    const blanks = { easy: 38, medium: 46, hard: 54, expert: 60 };
+
+    function shuffle(a){ for(let i=a.length-1;i>0;i--){ const j=Math.floor(Math.random()*(i+1)); [a[i],a[j]]=[a[j],a[i]]; } return a; }
+    function pattern(r,c){ return (r*3 + Math.floor(r/3) + c) % 9; }
+    function generateSolution(){
+      const rows = shuffle([0,1,2]).flatMap(g => shuffle([0,1,2]).map(r => g*3+r));
+      const cols = shuffle([0,1,2]).flatMap(g => shuffle([0,1,2]).map(c => g*3+c));
+      const nums = shuffle([1,2,3,4,5,6,7,8,9]);
+      return rows.map(r => cols.map(c => nums[pattern(r,c)]));
+    }
+    function makePuzzle(sol, removeCount){
+      const p = sol.map(row => row.slice());
+      const positions = shuffle([...Array(81).keys()]);
+      for(let i=0;i<removeCount;i++){ const idx = positions[i]; p[Math.floor(idx/9)][idx%9] = 0; }
+      return p;
+    }
+    function startGame(){
+      solution = generateSolution(); puzzle = makePuzzle(solution, blanks[diffEl.value]);
+      current = puzzle.map(r => r.slice()); fixed = puzzle.flat().map(v => v !== 0);
+      selected = puzzle.flat().findIndex(v => v === 0); if(selected < 0) selected = 0;
+      mistakes = 0; hints = 3; seconds = 0; paused = false; solved = false; winEl.classList.remove('show');
+      document.getElementById('pauseBtn').textContent = 'Pausar';
+      render(); updateStats(); setMessage('Nueva partida lista. ¡Suerte!', ''); startTimer();
+    }
+    function startTimer(){ clearInterval(timer); timer = setInterval(() => { if(!paused && !solved){ seconds++; updateTimer(); } }, 1000); updateTimer(); }
+    function updateTimer(){ const m = String(Math.floor(seconds/60)).padStart(2,'0'); const s = String(seconds%60).padStart(2,'0'); timerEl.textContent = `${m}:${s}`; }
+    function render(){
+      boardEl.innerHTML = ''; cells.length = 0;
+      for(let i=0;i<81;i++){
+        const b = document.createElement('button'); b.className = 'cell'; b.type = 'button'; b.dataset.i = i; b.setAttribute('aria-label', `Fila ${Math.floor(i/9)+1}, columna ${i%9+1}`);
+        b.addEventListener('click', () => selectCell(i)); cells.push(b); boardEl.appendChild(b);
+      }
+      paint();
+    }
+    function paint(){
+      const sr = Math.floor(selected/9), sc = selected%9, sv = current[sr][sc];
+      for(let i=0;i<81;i++){
+        const r=Math.floor(i/9), c=i%9, v=current[r][c], cell=cells[i];
+        cell.textContent = paused ? '' : (v || '');
+        cell.className = 'cell';
+        if(fixed[i]) cell.classList.add('fixed');
+        if(!paused){
+          if(r===sr || c===sc || (Math.floor(r/3)===Math.floor(sr/3) && Math.floor(c/3)===Math.floor(sc/3))) cell.classList.add('peer');
+          if(v && sv && v===sv) cell.classList.add('same');
+          if(i===selected) cell.classList.add('selected');
+          if(v && v !== solution[r][c]) cell.classList.add('error');
+        }
+      }
+    }
+    function selectCell(i){ selected = i; paint(); cells[i].focus({preventScroll:true}); }
+    function setNumber(n){
+      if(paused || solved) return;
+      const r=Math.floor(selected/9), c=selected%9;
+      if(fixed[selected]) { setMessage('Esa casilla es fija; no se puede cambiar.', 'bad'); return; }
+      current[r][c] = n;
+      if(n && n !== solution[r][c]) { mistakes++; setMessage('Ese número no calza. Puedes borrarlo e intentar otro.', 'bad'); }
+      else if(n) setMessage('Buen movimiento.', 'good'); else setMessage('Casilla borrada.', '');
+      paint(); updateStats(); checkWin();
+    }
+    function updateStats(){
+      mistakesEl.textContent = mistakes; hintsEl.textContent = hints;
+      emptyEl.textContent = current.flat().filter(v => !v).length;
+    }
+    function setMessage(text, kind){ msg.textContent = text; msg.className = 'message ' + (kind || ''); }
+    function checkBoard(){
+      if(paused) return;
+      let wrong=0, empty=0;
+      for(let r=0;r<9;r++) for(let c=0;c<9;c++){ if(!current[r][c]) empty++; else if(current[r][c] !== solution[r][c]) wrong++; }
+      if(!wrong && !empty) return finish();
+      if(wrong) setMessage(`Hay ${wrong} casilla${wrong>1?'s':''} con error.`, 'bad');
+      else setMessage(`Sin errores por ahora. Quedan ${empty} casillas.`, 'good');
+      updateStats(); paint();
+    }
+    function giveHint(){
+      if(paused || solved || hints <= 0) return;
+      const empties=[];
+      for(let i=0;i<81;i++){ const r=Math.floor(i/9), c=i%9; if(!fixed[i] && current[r][c] !== solution[r][c]) empties.push(i); }
+      if(!empties.length) return checkWin();
+      const i = empties.includes(selected) && !fixed[selected] ? selected : empties[Math.floor(Math.random()*empties.length)];
+      const r=Math.floor(i/9), c=i%9; current[r][c] = solution[r][c]; hints--; selected = i;
+      paint(); cells[i].classList.add('hint'); updateStats(); setMessage('Pista agregada.', 'good'); checkWin();
+    }
+    function clearAttempt(){
+      if(paused || solved) return;
+      for(let i=0;i<81;i++) if(!fixed[i]) current[Math.floor(i/9)][i%9] = 0;
+      mistakes = 0; paint(); updateStats(); setMessage('Intento limpiado. Se mantienen las casillas originales.', '');
+    }
+    function checkWin(){
+      for(let r=0;r<9;r++) for(let c=0;c<9;c++) if(current[r][c] !== solution[r][c]) return false;
+      finish(); return true;
+    }
+    function finish(){
+      solved = true; clearInterval(timer); updateTimer();
+      winText.textContent = `Terminaste en ${timerEl.textContent}, con ${mistakes} error${mistakes===1?'':'es'} y ${3-hints} pista${(3-hints)===1?'':'s'} usada${(3-hints)===1?'':'s'}.`;
+      winEl.classList.add('show'); setMessage('¡Felicitaciones! Sudoku completado.', 'good');
+    }
+    document.querySelectorAll('[data-num]').forEach(b => b.addEventListener('click', () => setNumber(Number(b.dataset.num))));
+    document.getElementById('newBtn').addEventListener('click', startGame);
+    document.getElementById('againBtn').addEventListener('click', startGame);
+    document.getElementById('checkBtn').addEventListener('click', checkBoard);
+    document.getElementById('hintBtn').addEventListener('click', giveHint);
+    document.getElementById('clearBtn').addEventListener('click', clearAttempt);
+    document.getElementById('pauseBtn').addEventListener('click', e => { paused = !paused; e.target.textContent = paused ? 'Continuar' : 'Pausar'; setMessage(paused ? 'Partida pausada.' : 'Partida reanudada.', ''); paint(); });
+    diffEl.addEventListener('change', startGame);
+    document.addEventListener('keydown', e => {
+      if(e.key >= '1' && e.key <= '9') setNumber(Number(e.key));
+      if(e.key === 'Backspace' || e.key === 'Delete' || e.key === '0') { e.preventDefault(); setNumber(0); }
+      const r=Math.floor(selected/9), c=selected%9;
+      if(e.key === 'ArrowUp') { e.preventDefault(); selectCell(((r+8)%9)*9+c); }
+      if(e.key === 'ArrowDown') { e.preventDefault(); selectCell(((r+1)%9)*9+c); }
+      if(e.key === 'ArrowLeft') { e.preventDefault(); selectCell(r*9+((c+8)%9)); }
+      if(e.key === 'ArrowRight') { e.preventDefault(); selectCell(r*9+((c+1)%9)); }
+    });
+    startGame();
+  </script>
+</body>
+</html>
